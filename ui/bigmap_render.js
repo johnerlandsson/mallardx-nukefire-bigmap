@@ -7,7 +7,11 @@
 // line format (in effect since 2026-07-18): "@ you  ■ room  ▣ route
 // ◆ target  → next  ═║ route-line  ↑↓←→ one-way  ┄┆ closed  × locked".
 // "═"/"║" cover both plain corridors and gps-path segments (same as v1's
-// "-"/"|"), so both map to a single "connector" role. The four arrow
+// "-"/"|"), so both map to a single "connector" role. "─"/"│" are the
+// plain-line counterparts used for ordinary corridors not on the active
+// GPS route (distinct from "═"/"║"'s double-line rendering, but visually
+// the same kind of connector), so they share the "connector" role too.
+// The four arrow
 // glyphs (↑↓←→) cover both the "next step" indicator and "one-way"
 // warnings — the same characters serve both meanings in the grid, and
 // distinguishing them would require reasoning about grid position
@@ -20,6 +24,8 @@ const GLYPH_ROLE_MAP = {
   "◆": "target",
   "═": "connector",
   "║": "connector",
+  "─": "connector",
+  "│": "connector",
   "↑": "warn",
   "↓": "warn",
   "←": "warn",

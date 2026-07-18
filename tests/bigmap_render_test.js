@@ -30,6 +30,8 @@ check("route glyph",         glyphRole("▣"), "route");
 check("target glyph",        glyphRole("◆"), "target");
 check("horizontal connector", glyphRole("═"), "connector");
 check("vertical connector",  glyphRole("║"), "connector");
+check("plain horizontal connector", glyphRole("─"), "connector");
+check("plain vertical connector", glyphRole("│"), "connector");
 check("next/one-way up",     glyphRole("↑"), "warn");
 check("next/one-way down",   glyphRole("↓"), "warn");
 check("next/one-way left",   glyphRole("←"), "warn");
