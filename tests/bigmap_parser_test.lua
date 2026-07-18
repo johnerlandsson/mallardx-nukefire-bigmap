@@ -107,6 +107,23 @@ check_deep("block with raw gps + next", block4, {
   rows = { "z" },
 })
 
+-- ── GPS line word-wrap: state recovers instead of getting stuck ────────────
+
+local p5 = bigmap_parser.new()
+p5:on_header("Tek Angeles")
+p5:on_fields(30, 3001, "↑↓", "OFF")
+check("gps wrapped consumed while armed", p5:on_gps_wrapped(), true)
+check("next consumed after gps wrapped", p5:on_next("→", "east", 5), true)
+check("legend consumed after wrapped gps + next", p5:on_legend_line(), true)
+check("blank starts grid after wrapped gps recovery", select(1, p5:on_blank()), true)
+p5:on_row("w")
+local _, block5 = p5:on_blank()
+check_deep("block recovers with placeholder gps after wrap", block5, {
+  zone = "30", room = "3001", vertical = "↑↓", memory = "OFF", area_name = "Tek Angeles",
+  gps = { raw = "(wrapped; target unavailable)", next_glyph = "→", next_word = "east", distance = 5 },
+  rows = { "w" },
+})
+
 -- ── Lines outside an active block must NOT be reported as consumed ─────────
 -- This is the critical safety property: main.lua only gags a line when
 -- `consumed` is true, and the row/blank patterns match constantly against
@@ -117,6 +134,7 @@ check("fields while idle is not consumed", idle:on_fields(1, 1, "—", "OFF"), f
 check("gps-inactive while idle is not consumed", idle:on_gps_inactive(), false)
 check("gps-destination while idle is not consumed", idle:on_gps_destination("destination", "X"), false)
 check("gps-raw while idle is not consumed", idle:on_gps_raw("whatever"), false)
+check("gps-wrapped while idle is not consumed", idle:on_gps_wrapped(), false)
 check("next while idle is not consumed", idle:on_next("↓", "south", 1), false)
 check("legend line while idle is not consumed", idle:on_legend_line(), false)
 check("row while idle is not consumed", idle:on_row("some ordinary game text"), false)

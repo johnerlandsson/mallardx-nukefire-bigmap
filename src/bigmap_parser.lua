@@ -71,6 +71,22 @@ function M:on_gps_raw(text)
   return true
 end
 
+-- v2's server sometimes wraps a long GPS line across two terminal rows
+-- (confirmed in live data: "GPS: " truncated with nothing following, the
+-- continuation arriving as a separate, unprefixed line). The continuation
+-- can't be reliably reconstructed, so this drops the destination/target
+-- text but still advances to await the Next line — recovering the rest
+-- of the block (including the grid) instead of leaving state stuck at
+-- "gps" until the next header, which would otherwise leak the whole
+-- remaining block (Next line, legend, every grid row, closing blank)
+-- ungagged with nothing ever posted to the panel.
+function M:on_gps_wrapped()
+  if self.state ~= "gps" then return false end
+  self.gps   = { raw = "(wrapped; target unavailable)" }
+  self.state = "next"
+  return true
+end
+
 function M:on_next(dir_glyph, dir_word, distance)
   if self.state ~= "next" then return false end
   self.gps.next_glyph = dir_glyph

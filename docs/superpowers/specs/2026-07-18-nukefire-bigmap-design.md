@@ -373,6 +373,22 @@ shorthand — an intentional rename, not an oversight.
   same as any unrecognized line — verify this in Task 6's live check).
   Revisit if this turns out to happen routinely rather than in edge-width
   cases.
+- **GPS-line word-wrap is handled, with data loss.** Confirmed in live data
+  (`.../2026-07-18.log` lines 109318-109319: `GPS: ` truncated, continuation
+  `destination  Target: Igor's Weapons, Tek` arriving as a separate,
+  unprefixed line) that a long GPS line can wrap. Unlike the legend-line
+  wrap above, a GPS-line wrap landing before the state machine reaches
+  `legend_or_blank` would otherwise leak the ENTIRE remaining block
+  (continuation line, Next line, legend, every grid row, closing blank)
+  ungagged with the grid never posted to the panel — the same "map not
+  drawn, raw text not gagged" symptom that motivated this whole v2 rewrite.
+  A dedicated `^GPS: $` trigger (`bigmap_gps_wrapped` in `main.lua`,
+  `on_gps_wrapped` in the parser) recovers the state machine when this
+  exact truncation is seen, at the cost of losing the destination/target
+  text (shown as a placeholder) — the grid still renders correctly.
+  Wrapping of other pre-grid lines (header, fields, Next) is unconfirmed in
+  captured data and not specifically handled; revisit if a real capture
+  surfaces one.
 - Whether `map legend off` still suppresses the legend line in v2 is
   unconfirmed; the positional-detection design should handle it either way,
   but this hasn't been exercised against a real "legend off" v2 capture.

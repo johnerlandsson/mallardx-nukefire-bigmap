@@ -44,6 +44,16 @@ mud.trigger([[^GPS: (?:inactive|(\S+)  Target: (.+)|(.+))$]], function(m)
   if consumed then maybe_gag(m) end
 end, { name = "bigmap_gps" })
 
+-- GPS line word-wrap recovery: confirmed in live data that a long GPS
+-- line can wrap onto two terminal rows ("GPS: " truncated, continuation
+-- arrives as a separate, unprefixed line). This exact pattern (nothing
+-- after "GPS: ") never matches bigmap_gps's alternation above (which
+-- requires at least one character there), so the two patterns are
+-- disjoint — no ordering race between them.
+mud.trigger([[^GPS: $]], function(m)
+  if parser:on_gps_wrapped() then maybe_gag(m) end
+end, { name = "bigmap_gps_wrapped" })
+
 -- Next: "Next: ↓ south  Distance: 4 steps" — only present when GPS is
 -- active (new line; v1 had no equivalent, its Distance lived on the Route
 -- line directly).
