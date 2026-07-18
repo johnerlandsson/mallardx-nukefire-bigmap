@@ -75,6 +75,16 @@ check(
   "some new future shape",
 );
 
+const { clampZoom, ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT } = require("../ui/bigmap_render.js");
+
+// ── clampZoom ──────────────────────────────────────────────────────────
+check("clamp within range is unchanged", clampZoom(16), 16);
+check("clamp below min snaps to min", clampZoom(ZOOM_MIN - 5), ZOOM_MIN);
+check("clamp above max snaps to max", clampZoom(ZOOM_MAX + 5), ZOOM_MAX);
+check("clamp at exact min is unchanged", clampZoom(ZOOM_MIN), ZOOM_MIN);
+check("clamp at exact max is unchanged", clampZoom(ZOOM_MAX), ZOOM_MAX);
+check("default is within [min, max]", ZOOM_DEFAULT >= ZOOM_MIN && ZOOM_DEFAULT <= ZOOM_MAX, true);
+
 if (failures > 0) {
   console.log(failures + " failure(s)");
   process.exit(1);

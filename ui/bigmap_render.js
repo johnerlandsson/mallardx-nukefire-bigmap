@@ -68,6 +68,17 @@ const GLYPH_LEGEND = [
   { glyph: "!", role: "locked", label: "locked" },
 ];
 
+const ZOOM_MIN = 9;
+const ZOOM_MAX = 28;
+const ZOOM_DEFAULT = 13;
+
+function clampZoom(value) {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { glyphRole, segmentRow, formatRoute, GLYPH_LEGEND };
+  module.exports = {
+    glyphRole, segmentRow, formatRoute, GLYPH_LEGEND,
+    clampZoom, ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT,
+  };
 }

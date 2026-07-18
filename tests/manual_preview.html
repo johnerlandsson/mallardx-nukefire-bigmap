@@ -40,4 +40,10 @@
       ],
     });
   </script>
+  <script>
+    // Exercise zoom: simulate two wheel-up steps on the grid.
+    const gridWrap = document.getElementById("grid-wrap");
+    gridWrap.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true }));
+    gridWrap.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true }));
+  </script>
 </body>

@@ -62,6 +62,26 @@
     });
   }
 
+  // ── Zoom: mouse wheel over the grid steps the font size, clamped and
+  // persisted via storage (main.lua's "save_zoom"/"zoom_data" handshake). ──
+
+  let zoomSize = ZOOM_DEFAULT;
+
+  function applyZoom(size) {
+    zoomSize = clampZoom(size);
+    document.documentElement.style.setProperty("--grid-font-size", zoomSize + "px");
+  }
+
+  $("grid-wrap").addEventListener("wheel", (e) => {
+    e.preventDefault();
+    applyZoom(zoomSize + (e.deltaY < 0 ? 1 : -1));
+    panel.post("save_zoom", { size: zoomSize });
+  }, { passive: false });
+
+  panel.on("zoom_data", (data) => {
+    if (data && typeof data.size === "number") applyZoom(data.size);
+  });
+
   // ── Lua -> iframe ────────────────────────────────────────────────────
 
   panel.on("map_block", (data) => {
@@ -69,6 +89,7 @@
     renderGrid(data.rows || []);
   });
 
+  applyZoom(ZOOM_DEFAULT);
   buildLegend();
   panel.post("ready", {});
 })();
