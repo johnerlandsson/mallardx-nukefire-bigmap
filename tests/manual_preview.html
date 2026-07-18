@@ -21,22 +21,22 @@
   <script>
     // bigmap.js's init() already ran (non-deferred, loaded after the mock).
     window.panel._handlers["map_block"]({
-      zone: "30", room: "3010", vert: "--", memory: "OFF", legend: true,
-      route: { kind: "destination", target: "The Radwarren.", distance: 6 },
+      area_name: "Tek Angeles", zone: "30", room: "3010", vertical: "—", memory: "OFF",
+      gps: { kind: "destination", target: "Igor's Weapons, Tek", next_glyph: "↓", next_word: "south", distance: 4 },
       rows: [
-        "                         ■                                         ",
-        "                         |                                         ",
-        "                     * - * - ■ - ■                                 ",
-        "                         |                                         ",
-        "                     ■ - * - ■                                     ",
-        "                         |                                         ",
-        "              ■ = ■ - ■ - @ - ■ - ■                                 ",
-        "                         |                                         ",
-        "                  ■ - ■ - ■ - ■ - ■                             ",
-        "                         |   |                                     ",
-        "                     ■ - ■   ■                                     ",
-        "                         |                                         ",
-        "                         ■                                         ",
+        "                                         ■",
+        "                                         │",
+        "                                     ■ ─ ■ ─ ■ ─ ■",
+        "                                         │",
+        "                                     ■ ─ ■ ─ ■",
+        "                                         │",
+        "                              ■ ┄ ■ ─ ■ ─ @ ─ ■ ─ ■",
+        "                                         ↓",
+        "                                 ■ ─ ■ ─ ▣ ═ ▣ ═ ▣",
+        "                                         │   │",
+        "                                     ■ ─ ■   ■",
+        "                                         │",
+        "                                         ■",
       ],
     });
   </script>

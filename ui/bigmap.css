@@ -13,8 +13,8 @@
      theme push never touches these; picked for contrast against --bg. */
   --glyph-you:       #ffd54a;
   --glyph-room:      #d8d8d8;
-  --glyph-gps:       #4ade80;
-  --glyph-dest:      #ff6b6b;
+  --glyph-route:     #4ade80;
+  --glyph-target:    #ff6b6b;
   --glyph-connector: #666666;
   --glyph-warn:      #ffa94d;
   --glyph-door:      #66ccff;
@@ -71,8 +71,8 @@ body {
    live outside .grid, so the rule must apply in both places. */
 .glyph-you       { color: var(--glyph-you);       font-weight: bold; }
 .glyph-room      { color: var(--glyph-room); }
-.glyph-gps       { color: var(--glyph-gps); }
-.glyph-dest      { color: var(--glyph-dest);       font-weight: bold; }
+.glyph-route     { color: var(--glyph-route); }
+.glyph-target    { color: var(--glyph-target);     font-weight: bold; }
 .glyph-connector { color: var(--glyph-connector); }
 .glyph-warn      { color: var(--glyph-warn); }
 .glyph-door      { color: var(--glyph-door); }

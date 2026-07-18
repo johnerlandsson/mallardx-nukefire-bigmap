@@ -4,7 +4,11 @@
 const {
   glyphRole,
   segmentRow,
-  formatRoute,
+  formatGps,
+  clampZoom,
+  ZOOM_MIN,
+  ZOOM_MAX,
+  ZOOM_DEFAULT,
 } = require("../ui/bigmap_render.js");
 
 let failures = 0;
@@ -19,31 +23,32 @@ function check(label, got, want) {
   }
 }
 
-// ── glyphRole ───────────────────────────────────────────────────────────
+// ── glyphRole (v2 glyph set) ──────────────────────────────────────────────
 check("player glyph",        glyphRole("@"), "you");
 check("room glyph",          glyphRole("■"), "room"); // ■
-check("gps glyph",           glyphRole("*"), "gps");
-check("dest glyph",          glyphRole("X"), "dest");
-check("horizontal connector", glyphRole("-"), "connector");
-check("vertical connector",  glyphRole("|"), "connector");
-check("one-way up",          glyphRole("^"), "warn");
-check("one-way down",        glyphRole("v"), "warn");
-check("door colon",          glyphRole(":"), "door");
-check("door slash",          glyphRole("/"), "door");
-check("door equals",         glyphRole("="), "door");
-check("locked",              glyphRole("!"), "locked");
+check("route glyph",         glyphRole("▣"), "route");
+check("target glyph",        glyphRole("◆"), "target");
+check("horizontal connector", glyphRole("═"), "connector");
+check("vertical connector",  glyphRole("║"), "connector");
+check("next/one-way up",     glyphRole("↑"), "warn");
+check("next/one-way down",   glyphRole("↓"), "warn");
+check("next/one-way left",   glyphRole("←"), "warn");
+check("next/one-way right",  glyphRole("→"), "warn");
+check("door dash-horizontal", glyphRole("┄"), "door");
+check("door dash-vertical",  glyphRole("┆"), "door");
+check("locked",              glyphRole("×"), "locked");
 check("space",                glyphRole(" "), "plain");
 check("unknown glyph falls back to plain", glyphRole("?"), "plain");
 
 // ── segmentRow: groups consecutive same-role characters ────────────────
 check(
   "simple corridor row",
-  segmentRow("  ■ - ■  "),
+  segmentRow("  ■ ═ ■  "),
   [
     { role: "plain", text: "  " },
     { role: "room", text: "■" },
     { role: "plain", text: " " },
-    { role: "connector", text: "-" },
+    { role: "connector", text: "═" },
     { role: "plain", text: " " },
     { role: "room", text: "■" },
     { role: "plain", text: "  " },
@@ -52,30 +57,28 @@ check(
 check("empty row segments to nothing", segmentRow(""), []);
 check(
   "adjacent same-role glyphs merge into one segment",
-  segmentRow("::"),
-  [{ role: "door", text: "::" }],
+  segmentRow("┄┄"),
+  [{ role: "door", text: "┄┄" }],
 );
 
-// ── formatRoute ─────────────────────────────────────────────────────────
-check("no route", formatRoute(undefined), "No active route");
-check("no route (null)", formatRoute(null), "No active route");
+// ── formatGps ─────────────────────────────────────────────────────────────
+check("no gps (undefined)", formatGps(undefined), "No active route");
+check("no gps (null)", formatGps(null), "No active route");
 check(
-  "destination route, plural steps",
-  formatRoute({ kind: "destination", target: "The Radwarren.", distance: 6 }),
-  "destination → The Radwarren. (6 steps)",
+  "destination gps with resolved next",
+  formatGps({ kind: "destination", target: "Igor's Weapons, Tek", next_glyph: "↓", next_word: "south", distance: 4 }),
+  "destination → Igor's Weapons, Tek, next: south (4 steps)",
 );
 check(
-  "destination route, singular step",
-  formatRoute({ kind: "destination", target: "Casablanca", distance: 1 }),
-  "destination → Casablanca (1 step)",
+  "destination gps, singular step",
+  formatGps({ kind: "destination", target: "Casablanca", next_glyph: "↓", next_word: "south", distance: 1 }),
+  "destination → Casablanca, next: south (1 step)",
 );
 check(
-  "raw fallback route",
-  formatRoute({ raw: "some new future shape" }),
+  "raw fallback gps",
+  formatGps({ raw: "some new future shape", next_glyph: "↓", next_word: "south", distance: 2 }),
   "some new future shape",
 );
-
-const { clampZoom, ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT } = require("../ui/bigmap_render.js");
 
 // ── clampZoom ──────────────────────────────────────────────────────────
 check("clamp within range is unchanged", clampZoom(16), 16);

@@ -40,12 +40,12 @@
   function renderStatus(block) {
     const el = $("status");
     el.innerHTML = "";
+    el.appendChild(statusField("Area", block.area_name));
     el.appendChild(statusField("Zone", block.zone));
     el.appendChild(statusField("Room", block.room));
-    el.appendChild(statusField("Vert", block.vert));
+    el.appendChild(statusField("Vertical", block.vertical));
     el.appendChild(statusField("Memory", block.memory));
-    el.appendChild(statusField("Legend", block.legend ? "ON" : "OFF"));
-    el.appendChild(statusField("Route", formatRoute(block.route)));
+    el.appendChild(statusField("GPS", formatGps(block.gps)));
   }
 
   function renderGrid(rows) {
