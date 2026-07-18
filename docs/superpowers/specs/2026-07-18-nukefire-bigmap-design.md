@@ -215,3 +215,166 @@ needed.
   it doesn't match the normal block shape, it will simply pass through
   unparsed (and ungagged) rather than break the state machine, since the
   header trigger is the only entry point into capture.
+
+## Addendum: NukeFire format change (v2 block shape, same day)
+
+During live verification (Task 6) the same day this spec was approved,
+NukeFire changed Bigmap's output format server-side — confirmed from the
+session log (`/home/john/.local/share/net.mallard.app/logs/nukefire-2/2026-07-18.log`):
+the v1 shape above is the last format seen at `08:14:50`; the new shape
+below is first seen at `09:46:41`, and is what NukeFire has sent ever since,
+in every zone (not a dungeon-specific variant — confirmed identical in both
+the overworld and a cavern zone). This addendum supersedes the "Block shape"
+and "Capture" sections above; the v1 shape is no longer produced by the game
+and this plugin drops support for it (per instruction: redesign for the new
+format, don't maintain both).
+
+### v2 block shape
+
+```
+[ BIGMAP ] Tek Angeles
+Zone: 30  Room: 3010  Vertical: —  Memory: OFF
+GPS: destination  Target: Igor's Weapons, Tek
+Next: ↓ south  Distance: 4 steps
+@ you  ■ room  ▣ route  ◆ target  → next  ═║ route-line  ↑↓←→ one-way  ┄┆ closed  × locked
+
+                                         ■
+                                         ...
+                                         ■
+
+```
+
+Line-by-line, compared to v1:
+
+- **Header**: `[ BIGMAP ] <area name>` — single space after `]` (v1 had two),
+  no Zone/Room/Vert/Memory/Legend fields on this line at all (v1 had all
+  five). `<area name>` is free text (e.g. `Tek Angeles`, `Cavern's of the
+  Pale Man`).
+- **Fields line** (new — v1 had none of this on a separate line): `Zone: N
+  Room: N  Vertical: <sym>  Memory: ON|OFF`. `Vertical:` replaces `Vert:`;
+  the no-exit symbol is now the em dash `—` (U+2014) instead of `--`, and
+  observed up/down symbols are arrows (`↑↓`) instead of letters (`UD`) — the
+  field is still free-form non-whitespace text, so this doesn't change the
+  capture pattern shape, only the literal values. **No `Legend:` field
+  anywhere** — v2 has no per-header signal for whether the legend line is
+  present, unlike v1. Whether `map legend off` still suppresses this line in
+  v2 is unconfirmed (not observed in captured data); the design below
+  doesn't need to know, since it detects the legend line's presence
+  positionally instead of via a flag (see State machine below).
+- **GPS line**: replaces `Route:`. Two shapes observed: `GPS: inactive`, or
+  `GPS: destination  Target: <name>` (no distance on this line anymore,
+  unlike v1's `Route: destination  Target: ...  Distance: N steps`).
+  `anchor`/`rally` in place of `destination` are plausible (same as v1) but
+  unconfirmed.
+- **Next line** (new — only present when GPS is active): `Next: <dir-glyph>
+  <dir-word>  Distance: N steps`, e.g. `Next: ↓ south  Distance: 4 steps`.
+  This is where the distance moved to. Absent when `GPS: inactive`.
+- **Legend line**: same stable prefix (`@ you  `) as v1, so the existing
+  prefix-match approach still works unchanged. Content changed: `▣ route`
+  (was `* gps`), `◆ target` (was `X dest`), new `→ next` entry (no v1
+  equivalent — pairs with the new Next line), `═║ route-line` (was `-`,
+  now two glyphs for horizontal/vertical), `↑↓←→ one-way` (was `^v`, now
+  four directional glyphs), `┄┆ closed` (was `:/=`), `× locked` (was `!`).
+  Observed as a single line when the terminal is wide enough; also observed
+  **word-wrapped onto two lines** in a narrower capture (the line is longer
+  than v1's, so it's more wrap-prone). Wrapping is an accepted known
+  limitation (below), not handled by this addendum.
+- **Grid rows / blank terminators**: unchanged in kind from v1 — space-padded
+  non-empty rows, bounded by genuinely empty lines. One captured block ended
+  with two blank lines in a row (harmless under the existing state machine:
+  the first blank closes the grid, the second is evaluated from `idle` and
+  is correctly a no-op, same as any other blank line in ordinary output).
+
+### State machine changes
+
+Same overall shape (header arms capture; a sequence of field lines advance
+through states; grid rows accumulate between a starting and ending blank),
+with these changes to `src/bigmap_parser.lua`'s states and transitions:
+
+1. **Header** (`on_header`) now takes just `zone_name` (the header's only
+   payload) and unconditionally moves to a new `fields` state (previously
+   went straight to `route`, since v1's header line carried the
+   Zone/Room/Vert/Memory/Legend data itself).
+2. **New `fields` state**: `on_fields(zone, room, vertical, memory)` consumes
+   the `Zone:/Room:/Vertical:/Memory:` line, stores the four values, moves to
+   `gps`.
+3. **`gps` state** (renamed from `route`): `on_gps_inactive()` moves straight
+   to `legend_or_blank` (skipping `next`, since there's no Next line when
+   inactive). `on_gps_destination(kind, target)` (no distance param anymore)
+   moves to a new `next` state (since a Next line is now expected).
+   `on_gps_raw(text)` (unrecognized GPS line fallback, mirrors v1's
+   `on_route_raw`) also moves to `next` — an unrecognized GPS line is
+   conservatively assumed to be an active-route shape, so a Next line is
+   still awaited; seeing one is a no-lost-data outcome, and if none actually
+   follows, the generic row/blank triggers described next simply won't
+   advance the state until the real next-blank arrives naturally, so nothing
+   requires a fallback timeout.
+4. **New `next` state**: `on_next(dir_glyph, dir_word, distance)` consumes
+   the `Next: ...` line, folds it into the stored GPS/route data, moves to
+   `legend_or_blank`.
+5. **`legend_or_blank` state (replaces v1's flag-driven `legend`/`blank`
+   split)**: since v2's header carries no `Legend:` flag, presence/absence
+   of the legend line is detected positionally instead of pre-committed via
+   a stored boolean:
+   - `on_legend_line()`: consumes the line if state is `legend_or_blank`,
+     but **state stays `legend_or_blank`** (not "blank" as a separate state)
+     — the next required line is still the grid-starting blank either way,
+     whether or not a legend line preceded it.
+   - `on_blank()`: when state is `legend_or_blank`, arms grid capture
+     (state → `capturing_grid`) — this now covers both "legend was present
+     and just got consumed" and "legend was absent, this blank came right
+     after gps/next" with no special-casing between them.
+   This also means v1's `legend_on` boolean is gone from the parser's
+   internal state and from the completed-block shape (see below) — nothing
+   downstream needs it since the panel already draws its own
+   always-visible legend key regardless.
+6. **`on_row`/grid-closing `on_blank`**: unchanged in shape from v1.
+
+### Completed block shape (v2)
+
+```
+{ zone, room, vertical, memory, area_name, gps, rows }
+```
+
+`gps` is `nil` (inactive), `{kind, target, next_glyph, next_word,
+distance}` (destination shape with a resolved Next line), or `{raw}`
+(unrecognized GPS line, `next` sub-fields absent if no Next line ever
+arrived). `legend` is dropped (see above). `area_name` is new (v1 had no
+free-text zone name available anywhere in the block). `vert`/`vertical`
+naming: the field is renamed `vertical` throughout (parser, trigger, panel)
+to match the game's own field name, rather than keeping v1's `vert`
+shorthand — an intentional rename, not an oversight.
+
+### Panel changes
+
+- Status bar: swap `Vert` label/field for `Vertical`; drop the `Legend`
+  field (no longer meaningful); `Route` field becomes `GPS`, formatted from
+  the new `gps` shape (`"No active route"` / `"<kind> → <target>, next:
+  <dir-word> (<distance> steps)"` / raw fallback) — distance now sourced
+  from the `next` sub-fields instead of directly off the route object; add
+  an `Area` field from the new `area_name`.
+- Legend key strip: replace all eight entries with the v2 glyph set and
+  colors (`▣ route`, `◆ target`, `→ next` (new), `═║ route-line`, `↑↓←→
+  one-way`, `┄┆ closed`, `× locked`; `@ you`/`■ room` unchanged).
+  `glyphRole()`'s map gains entries for the new glyphs (`▣`, `◆`, `→`, `═`,
+  `║`, `↑`, `↓`, `←`, `→` already covered by one-way if reused, `┄`, `┆`,
+  `×`) and drops the v1-only glyphs (`*`, `X`, `:`, `/`, `=`, `!`, plain
+  `^`/`v` if not reused) that no longer appear in captured grids — `-`/`|`
+  are replaced by `═`/`║` for the connector role.
+
+### Known limitations (v2, additive to the v1 list above)
+
+- Legend-line word-wrap (observed in one capture) is not handled — a
+  wrapped legend line's second half will fail the `^@ you  ` prefix match
+  (and the `^.+$` fallback would misfile it as a false grid row instead of
+  being silently ignored, since state is `legend_or_blank`, not
+  `capturing_grid`, when the wrap continuation arrives — actually it fails
+  the row trigger's state guard too, so it just passes through unparsed,
+  same as any unrecognized line — verify this in Task 6's live check).
+  Revisit if this turns out to happen routinely rather than in edge-width
+  cases.
+- Whether `map legend off` still suppresses the legend line in v2 is
+  unconfirmed; the positional-detection design should handle it either way,
+  but this hasn't been exercised against a real "legend off" v2 capture.
+- `GPS: anchor`/`GPS: rally` (mirroring v1's `Route: anchor`/`Route: rally`)
+  are unconfirmed in v2 captures, same caveat as v1's addendum note.
