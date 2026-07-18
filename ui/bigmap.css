@@ -56,6 +56,9 @@ body {
   flex: 1 1 auto;
   overflow: auto;
   padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .grid {
@@ -64,6 +67,7 @@ body {
   font-size: var(--grid-font-size, 13px);
   line-height: 1.15;
   white-space: pre;
+  flex: 0 0 auto;
 }
 
 /* Unscoped (not `.grid .glyph-you`) — these classes are reused verbatim by

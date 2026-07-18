@@ -5,6 +5,7 @@ const {
   glyphRole,
   segmentRow,
   formatGps,
+  dedentRows,
   clampZoom,
   ZOOM_MIN,
   ZOOM_MAX,
@@ -80,6 +81,24 @@ check(
   "raw fallback gps",
   formatGps({ raw: "some new future shape", next_glyph: "↓", next_word: "south", distance: 2 }),
   "some new future shape",
+);
+
+// ── dedentRows: trim the shared empty margin to the map's real footprint ──
+check(
+  "trims shared leading/trailing margin, keeps rows aligned",
+  dedentRows(["   ab ", "  cdef", "    g "]),
+  [" ab ", "cdef", "  g "],
+);
+check(
+  "whitespace-only row excluded from bounding box but still cut to it",
+  dedentRows(["  x ", "     ", " y"]),
+  [" x", "  ", "y"],
+);
+check("empty rows array stays empty", dedentRows([]), []);
+check(
+  "all-whitespace rows pass through unchanged (no content to bound)",
+  dedentRows(["   ", "  "]),
+  ["   ", "  "],
 );
 
 // ── clampZoom ──────────────────────────────────────────────────────────

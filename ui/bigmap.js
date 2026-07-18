@@ -51,6 +51,7 @@
   function renderGrid(rows) {
     const grid = $("grid");
     grid.innerHTML = "";
+    rows = dedentRows(rows);
     rows.forEach((row, i) => {
       for (const seg of segmentRow(row)) {
         const span = document.createElement("span");
