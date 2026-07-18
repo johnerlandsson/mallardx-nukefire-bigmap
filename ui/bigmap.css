@@ -1,0 +1,94 @@
+/* Host theme tokens (see src/themes.css in the mallard repo) — the host
+   pushes these onto :root as inline styles on iframe ready and on every
+   theme change; the values below are first-paint fallbacks only. */
+:root {
+  --bg:           #0d0d0d;
+  --bg-elevated:  #111111;
+  --fg:           #dddddd;
+  --fg-muted:     #888888;
+  --border:       #2a2a2a;
+  --accent:       #4ade80;
+
+  /* Custom glyph-role colors — not part of the host vocabulary, so the
+     theme push never touches these; picked for contrast against --bg. */
+  --glyph-you:       #ffd54a;
+  --glyph-room:      #d8d8d8;
+  --glyph-gps:       #4ade80;
+  --glyph-dest:      #ff6b6b;
+  --glyph-connector: #666666;
+  --glyph-warn:      #ffa94d;
+  --glyph-door:      #66ccff;
+  --glyph-locked:    #ff6b6b;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.4 system-ui, sans-serif;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.status {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+}
+
+.status .field .k { color: var(--fg-muted); margin-right: 4px; }
+.status .field .v { color: var(--fg); }
+
+.grid-wrap {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 8px;
+}
+
+.grid {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--grid-font-size, 13px);
+  line-height: 1.15;
+  white-space: pre;
+}
+
+/* Unscoped (not `.grid .glyph-you`) — these classes are reused verbatim by
+   the legend key strip's swatches (see ui/bigmap.js's buildLegend()), which
+   live outside .grid, so the rule must apply in both places. */
+.glyph-you       { color: var(--glyph-you);       font-weight: bold; }
+.glyph-room      { color: var(--glyph-room); }
+.glyph-gps       { color: var(--glyph-gps); }
+.glyph-dest      { color: var(--glyph-dest);       font-weight: bold; }
+.glyph-connector { color: var(--glyph-connector); }
+.glyph-warn      { color: var(--glyph-warn); }
+.glyph-door      { color: var(--glyph-door); }
+.glyph-locked    { color: var(--glyph-locked); }
+.glyph-plain     { color: var(--fg); }
+
+.legend {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.legend .item .glyph { font-weight: bold; margin-right: 3px; }

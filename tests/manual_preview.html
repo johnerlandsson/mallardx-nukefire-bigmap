@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bigmap manual preview</title>
+<link rel="stylesheet" href="../ui/bigmap.css">
+<body>
+  <script>
+    // Mock window.panel: capture handlers, log outgoing posts.
+    window.panel = {
+      _handlers: {},
+      on(name, fn) { this._handlers[name] = fn; },
+      post(name, data) { console.log("panel.post", name, data); },
+    };
+  </script>
+  <div id="status" class="status"></div>
+  <div id="grid-wrap" class="grid-wrap">
+    <pre id="grid" class="grid"></pre>
+  </div>
+  <div id="legend" class="legend"></div>
+  <script src="../ui/bigmap_render.js"></script>
+  <script src="../ui/bigmap.js"></script>
+  <script>
+    // bigmap.js's init() already ran (non-deferred, loaded after the mock).
+    window.panel._handlers["map_block"]({
+      zone: "30", room: "3010", vert: "--", memory: "OFF", legend: true,
+      route: { kind: "destination", target: "The Radwarren.", distance: 6 },
+      rows: [
+        "                         ■                                         ",
+        "                         |                                         ",
+        "                     * - * - ■ - ■                                 ",
+        "                         |                                         ",
+        "                     ■ - * - ■                                     ",
+        "                         |                                         ",
+        "              ■ = ■ - ■ - @ - ■ - ■                                 ",
+        "                         |                                         ",
+        "                  ■ - ■ - ■ - ■ - ■                             ",
+        "                         |   |                                     ",
+        "                     ■ - ■   ■                                     ",
+        "                         |                                         ",
+        "                         ■                                         ",
+      ],
+    });
+  </script>
+</body>
