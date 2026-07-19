@@ -32,14 +32,29 @@ end
 
 -- Header line always arms a fresh capture (also self-heals: a second header
 -- arriving mid-capture discards whatever was buffered instead of erroring).
+-- `area_name` is nil when NukeFire word-wraps "[ BIGMAP ] <name>" onto two
+-- physical lines, leaving a bare "[ BIGMAP ]" with the name on its own
+-- continuation line (confirmed in a real capture: nukefire-2/2026-07-19.log
+-- lines 132119-132120) -- state goes to "header_wrap" to await it instead of
+-- "fields", rather than silently dropping the whole render.
 function M:on_header(area_name)
-  self.state     = "fields"
+  self.state     = (area_name == nil or area_name == "") and "header_wrap" or "fields"
   self.area_name = area_name
   self.zone      = nil
   self.room      = nil
   self.vertical  = nil
   self.memory    = nil
   self.rows      = {}
+  return true
+end
+
+-- Consumes the wrapped continuation of a header whose area name didn't fit
+-- on the same physical line as "[ BIGMAP ]" -- whatever text arrives next
+-- supplies the area name and resolves the header.
+function M:on_header_continuation(text)
+  if self.state ~= "header_wrap" then return false end
+  self.area_name = text:match("^%s*(.-)%s*$")
+  self.state = "fields"
   return true
 end
 
@@ -70,6 +85,15 @@ function M:on_blank()
     self.rows  = {}
     return true, nil
   elseif self.state == "capturing_grid" then
+    -- A blank before any real row has arrived is spurious, not the grid's
+    -- closing blank -- confirmed in a real capture (nukefire-2/2026-07-18.log
+    -- lines 106676-106678) where an extra blank separated the meta section
+    -- from the grid, straddling an out-of-order legend line. No real render
+    -- is ever zero rows (even a dead-end room shows "@"), so stay armed and
+    -- keep waiting instead of yielding an empty block.
+    if #self.rows == 0 then
+      return true, nil
+    end
     local block = {
       zone = self.zone, room = self.room, vertical = self.vertical,
       memory = self.memory, area_name = self.area_name, rows = self.rows,
@@ -80,8 +104,15 @@ function M:on_blank()
   return false, nil
 end
 
+-- Grid rows are built only from box-drawing glyphs and spaces -- NukeFire
+-- never puts Latin letters in one. A line containing letters that shows up
+-- while capturing a grid is a stray meta/status line arriving out of order
+-- (confirmed in a real capture: nukefire-2/2026-07-18.log lines 106676-
+-- 106679, where the legend line arrived AFTER the grid-opening blank instead
+-- of before it), not a real row, so it must not be appended.
 function M:on_row(text)
   if self.state ~= "capturing_grid" then return false end
+  if text:match("%a") then return false end
   table.insert(self.rows, text)
   return true
 end

@@ -72,11 +72,11 @@ local p2 = bigmap_parser.new()
 p2:on_header("Spider Swamp")
 p2:on_fields(19, 1956, "—", "OFF")
 check("blank starts grid with zero meta lines consumed", select(1, p2:on_blank()), true)
-p2:on_row("x")
+p2:on_row("■")
 local _, block2 = p2:on_blank()
 check_deep("block with no meta lines", block2, {
   zone = "19", room = "1956", vertical = "—", memory = "OFF", area_name = "Spider Swamp",
-  rows = { "x" },
+  rows = { "■" },
 })
 
 -- ── Lines outside an active block must NOT be reported as consumed ─────────
@@ -105,14 +105,73 @@ local reset = bigmap_parser.new()
 reset:on_header("Tek Angeles")
 reset:on_fields(1, 1, "—", "OFF")
 reset:on_blank()
-reset:on_row("stale row from an interrupted block")
+reset:on_row("■ ─ ■") -- stale row from the interrupted block, discarded below
 check("second header resets state", reset:on_header("Spider Swamp"), true)
 reset:on_fields(2, 2, "↑↓", "OFF")
 reset:on_blank()
+reset:on_row("■")
 local _, reset_block = reset:on_blank()
 check_deep("reset block has no stale rows", reset_block, {
   zone = "2", room = "2", vertical = "↑↓", memory = "OFF", area_name = "Spider Swamp",
-  rows = {},
+  rows = { "■" },
+})
+
+-- ── Header word-wrap: area name lands on its own continuation line ─────────
+-- NukeFire word-wraps "[ BIGMAP ] Tek Angeles" onto two physical lines in
+-- crowded rooms: a bare "[ BIGMAP ]" line, then " Tek Angeles" on the next
+-- line. Confirmed in a real capture (nukefire-2/2026-07-19.log lines
+-- 132119-132120, an 8-person room with a long exits list).
+
+local wrapped = bigmap_parser.new()
+check("bare header (no name on the line) is still consumed", wrapped:on_header(nil), true)
+check("fields line arriving before the continuation is not consumed", wrapped:on_fields(1, 1, "—", "OFF"), false)
+check("continuation line is consumed and supplies the area name", wrapped:on_header_continuation("  Tek Angeles"), true)
+check("fields now consumed once the continuation resolves the header", wrapped:on_fields(30, 3010, "—", "OFF"), true)
+wrapped:on_blank()
+wrapped:on_row("■")
+local _, wrapped_block = wrapped:on_blank()
+check_deep("wrapped header still produces the right area_name", wrapped_block, {
+  zone = "30", room = "3010", vertical = "—", memory = "OFF", area_name = "Tek Angeles",
+  rows = { "■" },
+})
+
+check("continuation line outside header_wrap is not consumed",
+  bigmap_parser.new():on_header_continuation("stray text"), false)
+
+-- ── A meta line arriving after grid capture has already armed must not be
+-- absorbed as a grid row. Confirmed in a real capture where the legend line
+-- arrived AFTER the grid-opening blank instead of before it
+-- (nukefire-2/2026-07-18.log lines 106676-106679): the state machine had
+-- already flipped to capturing_grid, and the legend text became row #1,
+-- corrupting the render (and the real grid rows right after it leaked into
+-- main output ungagged since the block had already closed).
+
+local late_legend = bigmap_parser.new()
+late_legend:on_header("Cavern's of the Pale Man")
+late_legend:on_fields(323, 32303, "—", "OFF")
+late_legend:on_meta_line() -- GPS line
+late_legend:on_blank() -- arms capture (blank arrived before legend this time)
+check("legend text arriving mid-grid-capture is not appended as a row",
+  late_legend:on_row("@ you  ■ room  ▣ route  ◆ target  → next  ═║ route-line  ↑↓←→ one-way  ┄┆ closed  × locked"),
+  false)
+-- The real capture had a SECOND blank here, right after the misplaced
+-- legend line and before any real row — a blank while capturing_grid with
+-- zero rows captured yet must not close the block early (no render is ever
+-- legitimately zero rows; even a dead-end room shows at least "@").
+local premature_consumed, premature_block = late_legend:on_blank()
+check("blank with zero rows captured stays armed instead of closing early", premature_consumed, true)
+check("blank with zero rows captured yields no block yet", premature_block, nil)
+late_legend:on_row("                             ■ ─ ■ ─ ■ ─ @ ─ ■ ─ ■")
+late_legend:on_row("                                             │")
+late_legend:on_row("                                             ■")
+local _, late_legend_block = late_legend:on_blank()
+check_deep("real grid rows recovered despite the out-of-order legend line", late_legend_block, {
+  zone = "323", room = "32303", vertical = "—", memory = "OFF", area_name = "Cavern's of the Pale Man",
+  rows = {
+    "                             ■ ─ ■ ─ ■ ─ @ ─ ■ ─ ■",
+    "                                             │",
+    "                                             ■",
+  },
 })
 
 if failures > 0 then

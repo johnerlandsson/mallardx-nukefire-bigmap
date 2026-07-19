@@ -380,9 +380,28 @@ shorthand — an intentional rename, not an oversight.
   ("Char.GPS via GMCP") moved GPS/route status off text parsing entirely,
   and the broad `^GPS: ` prefix trigger that replaced the old
   content-parsing one matches a wrapped `GPS: ` (and every other shape) by
-  construction, with no special case needed. Wrapping of other pre-grid
-  lines (header, fields) remains unconfirmed in captured data and
-  unhandled; revisit if a real capture surfaces one.
+  construction, with no special case needed.
+- **Header word-wrap: confirmed and handled.** A real capture
+  (`nukefire-2/2026-07-19.log` lines 132119-132120) showed NukeFire
+  splitting `[ BIGMAP ] Tek Angeles` into a bare `[ BIGMAP ]` line plus the
+  area name on its own continuation line, which used to make `on_header`'s
+  regex fail to match and silently drop the whole render (the `Zone:` fields
+  line would then no-op too, since state was stuck at `idle`). Fixed:
+  `on_header`'s capture group is now optional; a nil/empty area name moves
+  to a new `header_wrap` state, and `on_header_continuation` consumes
+  whatever line comes next as the area name.
+- **Out-of-order legend line: confirmed and handled.** A real capture
+  (`nukefire-2/2026-07-18.log` lines 106676-106681) showed the legend line
+  arriving *after* the grid-opening blank instead of before it. The old
+  state machine would flip to `capturing_grid` on that blank and then let
+  the generic row trigger absorb the legend text as a bogus row #1, closing
+  the block right there and stranding the real grid rows (which then leaked
+  ungagged into the main output pane instead of the panel). Fixed two ways:
+  `on_row` now rejects any line containing a Latin letter while
+  `capturing_grid` (real grid rows are built only from box-drawing glyphs
+  and spaces, never letters), and `on_blank` no longer closes a block with
+  zero rows captured — no real render is ever empty, so a blank before any
+  row is presumed spurious and the grid stays armed.
 - Whether `map legend off` still suppresses the legend line in v2 is
   unconfirmed; the positional-detection design should handle it either way,
   but this hasn't been exercised against a real "legend off" v2 capture.

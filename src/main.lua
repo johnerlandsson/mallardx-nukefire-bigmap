@@ -17,11 +17,23 @@ local function maybe_gag(m)
   if settings.get('gag_raw_output') then m:gag() end
 end
 
--- Header: "[ BIGMAP ] Tek Angeles" — just the area name.
-mud.trigger([[^\[ BIGMAP \] (.+)$]], function(m)
+-- Header: "[ BIGMAP ] Tek Angeles" — just the area name. NukeFire sometimes
+-- word-wraps this mid-line in crowded rooms, leaving a bare "[ BIGMAP ]"
+-- with the area name on its own continuation line (confirmed:
+-- nukefire-2/2026-07-19.log lines 132119-132120) — the optional capture
+-- group is nil in that case, and bigmap_header_wrap below picks up the
+-- continuation instead of the render silently getting dropped.
+mud.trigger([[^\[ BIGMAP \](?: (.+))?$]], function(m)
   parser:on_header(m[1])
   maybe_gag(m)
 end, { name = "bigmap_header" })
+
+-- Continuation of a word-wrapped header — only consumed while parser state
+-- is "header_wrap" (i.e. the header line above had no area name on it), so
+-- this is a no-op the rest of the time despite matching every line.
+mud.trigger([[^.+$]], function(m)
+  if parser:on_header_continuation(m.text) then maybe_gag(m) end
+end, { name = "bigmap_header_wrap" })
 
 -- Fields: "Zone: 30  Room: 3010  Vertical: —  Memory: OFF"
 mud.trigger([[^Zone: (\d+)  Room: (\d+)  Vertical: (\S*)  Memory: (ON|OFF)$]], function(m)
