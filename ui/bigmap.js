@@ -37,11 +37,12 @@
     return wrap;
   }
 
-  // Block (Zone/Room/Vertical/Memory/Area) and GPS status arrive as two
+  // Block (Zone/Room/Vertical/Memory) and GPS status arrive as two
   // independent messages — map_block only on a Bigmap render, gps_data on
   // every Char.GPS GMCP update (which can fire on any room change, more
   // often than Bigmap renders) — so the status bar re-renders from both
-  // cached values whenever either one updates.
+  // cached values whenever either one updates. No Area field — that's a
+  // v2-only addition; NukeFire's current v1 format carries no area name.
   let lastBlock = null;
   let lastGps = null;
 
@@ -49,7 +50,6 @@
     const el = $("status");
     el.innerHTML = "";
     if (!lastBlock) return;
-    el.appendChild(statusField("Area", lastBlock.area_name));
     el.appendChild(statusField("Zone", lastBlock.zone));
     el.appendChild(statusField("Room", lastBlock.room));
     el.appendChild(statusField("Vertical", lastBlock.vertical));

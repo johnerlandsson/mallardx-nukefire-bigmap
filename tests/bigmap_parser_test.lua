@@ -1,8 +1,10 @@
--- Pure-Lua tests for bigmap_parser's state machine. GPS/route status is no
--- longer tracked here — it comes from the Char.GPS GMCP packet instead
--- (see docs/superpowers/specs/2026-07-18-nukefire-bigmap-design.md's
--- "Addendum: Char.GPS via GMCP" section), so the GPS/Next lines are just
--- generic "consume and stay" lines now.
+-- Pure-Lua tests for bigmap_parser's state machine, targeting NukeFire's v1
+-- Bigmap block shape (the plugin was briefly switched to v2 on 2026-07-18,
+-- but NukeFire reverted server-side to v1 on 2026-07-19 — see the design
+-- doc's "Addendum: reverted to v1" section). GPS/route status is not
+-- tracked here — it comes from the Char.GPS GMCP packet instead (see the
+-- design spec's "Addendum: Char.GPS via GMCP" section), so the Route: line
+-- is just a generic "consume and stay" line.
 --
 -- Run with: luajit tests/bigmap_parser_test.lua
 --
@@ -43,14 +45,12 @@ local function check_deep(label, got, want)
   end
 end
 
--- ── A full block: GPS line, Next line, and legend line all present ─────────
+-- ── A full block: legend on, three grid rows ────────────────────────────────
 
 local p = bigmap_parser.new()
-check("header always consumed", p:on_header("Tek Angeles"), true)
-check("fields consumed while armed", p:on_fields(30, 3010, "—", "OFF"), true)
-check("gps line consumed (content ignored)", p:on_meta_line(), true)
-check("next line consumed (content ignored)", p:on_meta_line(), true)
-check("legend line consumed (content ignored)", p:on_meta_line(), true)
+check("header always consumed", p:on_header(30, 3010, "--", "OFF", "ON"), true)
+check("route line consumed (content ignored)", p:on_route_line(), true)
+check("legend line consumed (content ignored)", p:on_legend_line(), true)
 check("blank starts grid capture (no block yet)", select(1, p:on_blank()), true)
 p:on_row("   ■   ")
 p:on_row("   |   ")
@@ -58,24 +58,21 @@ p:on_row("   @   ")
 local consumed, block = p:on_blank()
 check("closing blank consumed", consumed, true)
 check_deep("completed block shape", block, {
-  zone = "30", room = "3010", vertical = "—", memory = "OFF", area_name = "Tek Angeles",
+  zone = "30", room = "3010", vertical = "--", memory = "OFF",
   rows = { "   ■   ", "   |   ", "   @   " },
 })
 
--- ── Minimal block: zero meta lines (GPS/Next/legend) consumed at all ───────
--- The state machine doesn't need to know which of them NukeFire actually
--- sent, since their content isn't parsed here anymore — any combination
--- (zero, one, two, or three of them) reaches the same "meta" state and the
--- same blank-starts-the-grid transition.
+-- ── Legend off — legend line is never sent, blank comes straight after route ─
 
 local p2 = bigmap_parser.new()
-p2:on_header("Spider Swamp")
-p2:on_fields(19, 1956, "—", "OFF")
-check("blank starts grid with zero meta lines consumed", select(1, p2:on_blank()), true)
+p2:on_header(45, 4501, "U", "OFF", "OFF")
+check("route line consumed (legend off)", p2:on_route_line(), true)
+check("legend line not expected/consumed when legend is off", p2:on_legend_line(), false)
+check("blank starts grid capture (legend off)", select(1, p2:on_blank()), true)
 p2:on_row("■")
 local _, block2 = p2:on_blank()
-check_deep("block with no meta lines", block2, {
-  zone = "19", room = "1956", vertical = "—", memory = "OFF", area_name = "Spider Swamp",
+check_deep("block with legend off", block2, {
+  zone = "45", room = "4501", vertical = "U", memory = "OFF",
   rows = { "■" },
 })
 
@@ -85,8 +82,8 @@ check_deep("block with no meta lines", block2, {
 -- ordinary game output.
 
 local idle = bigmap_parser.new()
-check("fields while idle is not consumed", idle:on_fields(1, 1, "—", "OFF"), false)
-check("meta line while idle is not consumed", idle:on_meta_line(), false)
+check("route line while idle is not consumed", idle:on_route_line(), false)
+check("legend line while idle is not consumed", idle:on_legend_line(), false)
 check("row while idle is not consumed", idle:on_row("some ordinary game text"), false)
 local idle_consumed, idle_block = idle:on_blank()
 check("blank while idle is not consumed", idle_consumed, false)
@@ -94,83 +91,57 @@ check("blank while idle produces no block", idle_block, nil)
 
 -- A row is never consumed between header and the grid's opening blank either.
 local mid = bigmap_parser.new()
-mid:on_header("Tek Angeles")
-check("row before fields line is not consumed", mid:on_row("Obvious exits:"), false)
-mid:on_fields(1, 1, "—", "OFF")
-check("row before meta/blank is not consumed", mid:on_row("An official looking sign is posted here"), false)
+mid:on_header(1, 1, "--", "OFF", "ON")
+check("row before route line is not consumed", mid:on_row("Obvious exits:"), false)
+mid:on_route_line()
+check("row before legend/blank is not consumed", mid:on_row("A hunk of jerky has been left here."), false)
 
 -- ── A second header mid-capture resets rather than getting stuck ───────────
 
 local reset = bigmap_parser.new()
-reset:on_header("Tek Angeles")
-reset:on_fields(1, 1, "—", "OFF")
+reset:on_header(1, 1, "--", "OFF", "OFF")
+reset:on_route_line()
 reset:on_blank()
-reset:on_row("■ ─ ■") -- stale row from the interrupted block, discarded below
-check("second header resets state", reset:on_header("Spider Swamp"), true)
-reset:on_fields(2, 2, "↑↓", "OFF")
+reset:on_row("■ - ■") -- stale row from the interrupted block, discarded below
+check("second header resets state", reset:on_header(2, 2, "U", "OFF", "OFF"), true)
+reset:on_route_line()
 reset:on_blank()
 reset:on_row("■")
 local _, reset_block = reset:on_blank()
 check_deep("reset block has no stale rows", reset_block, {
-  zone = "2", room = "2", vertical = "↑↓", memory = "OFF", area_name = "Spider Swamp",
+  zone = "2", room = "2", vertical = "U", memory = "OFF",
   rows = { "■" },
 })
 
--- ── Header word-wrap: area name lands on its own continuation line ─────────
--- NukeFire word-wraps "[ BIGMAP ] Tek Angeles" onto two physical lines in
--- crowded rooms: a bare "[ BIGMAP ]" line, then " Tek Angeles" on the next
--- line. Confirmed in a real capture (nukefire-2/2026-07-19.log lines
--- 132119-132120, an 8-person room with a long exits list).
+-- ── A stray meta-looking line arriving mid-grid-capture must not be
+-- absorbed as a grid row, and a blank before any real row must not close
+-- the block early — both are cheap, general safety nets against the class
+-- of ordering hazard confirmed in a real v2 capture
+-- (nukefire-2/2026-07-18.log lines 106676-106679, where a legend line
+-- landed after the grid-opening blank instead of before it and got
+-- absorbed as a bogus row).
 
-local wrapped = bigmap_parser.new()
-check("bare header (no name on the line) is still consumed", wrapped:on_header(nil), true)
-check("fields line arriving before the continuation is not consumed", wrapped:on_fields(1, 1, "—", "OFF"), false)
-check("continuation line is consumed and supplies the area name", wrapped:on_header_continuation("  Tek Angeles"), true)
-check("fields now consumed once the continuation resolves the header", wrapped:on_fields(30, 3010, "—", "OFF"), true)
-wrapped:on_blank()
-wrapped:on_row("■")
-local _, wrapped_block = wrapped:on_blank()
-check_deep("wrapped header still produces the right area_name", wrapped_block, {
-  zone = "30", room = "3010", vertical = "—", memory = "OFF", area_name = "Tek Angeles",
-  rows = { "■" },
-})
-
-check("continuation line outside header_wrap is not consumed",
-  bigmap_parser.new():on_header_continuation("stray text"), false)
-
--- ── A meta line arriving after grid capture has already armed must not be
--- absorbed as a grid row. Confirmed in a real capture where the legend line
--- arrived AFTER the grid-opening blank instead of before it
--- (nukefire-2/2026-07-18.log lines 106676-106679): the state machine had
--- already flipped to capturing_grid, and the legend text became row #1,
--- corrupting the render (and the real grid rows right after it leaked into
--- main output ungagged since the block had already closed).
-
-local late_legend = bigmap_parser.new()
-late_legend:on_header("Cavern's of the Pale Man")
-late_legend:on_fields(323, 32303, "—", "OFF")
-late_legend:on_meta_line() -- GPS line
-late_legend:on_blank() -- arms capture (blank arrived before legend this time)
-check("legend text arriving mid-grid-capture is not appended as a row",
-  late_legend:on_row("@ you  ■ room  ▣ route  ◆ target  → next  ═║ route-line  ↑↓←→ one-way  ┄┆ closed  × locked"),
+local guarded = bigmap_parser.new()
+guarded:on_header(323, 32303, "--", "OFF", "ON")
+guarded:on_route_line()
+guarded:on_legend_line()
+guarded:on_blank() -- arms capture
+check("a letter-containing line mid-grid-capture is not appended as a row",
+  guarded:on_row("@ you  ■ room  * gps  X dest  - gps-line  ^v<> no-link-back  :/= closed  ! locked"),
   false)
--- The real capture had a SECOND blank here, right after the misplaced
--- legend line and before any real row — a blank while capturing_grid with
--- zero rows captured yet must not close the block early (no render is ever
--- legitimately zero rows; even a dead-end room shows at least "@").
-local premature_consumed, premature_block = late_legend:on_blank()
+local premature_consumed, premature_block = guarded:on_blank()
 check("blank with zero rows captured stays armed instead of closing early", premature_consumed, true)
 check("blank with zero rows captured yields no block yet", premature_block, nil)
-late_legend:on_row("                             ■ ─ ■ ─ ■ ─ @ ─ ■ ─ ■")
-late_legend:on_row("                                             │")
-late_legend:on_row("                                             ■")
-local _, late_legend_block = late_legend:on_blank()
-check_deep("real grid rows recovered despite the out-of-order legend line", late_legend_block, {
-  zone = "323", room = "32303", vertical = "—", memory = "OFF", area_name = "Cavern's of the Pale Man",
+guarded:on_row("                     ■ - ■ - @ - ■ - ■")
+guarded:on_row("                                     |")
+guarded:on_row("                                     ■")
+local _, guarded_block = guarded:on_blank()
+check_deep("real grid rows still captured after the guarded lines", guarded_block, {
+  zone = "323", room = "32303", vertical = "--", memory = "OFF",
   rows = {
-    "                             ■ ─ ■ ─ ■ ─ @ ─ ■ ─ ■",
-    "                                             │",
-    "                                             ■",
+    "                     ■ - ■ - @ - ■ - ■",
+    "                                     |",
+    "                                     ■",
   },
 })
 

@@ -476,3 +476,44 @@ Consequences:
   were a captured-data caveat for the old text-parsing approach; moot now
   — `Char.GPS`'s `type` field is used verbatim whatever it says, no
   pattern to match against.
+
+## Addendum: reverted to v1 (2026-07-19)
+
+**Current status: the plugin parses v1, not v2.** NukeFire ran the v2 block
+shape/glyphs described above from 2026-07-18 through partway into
+2026-07-19, then reverted server-side back to the v1 shape — confirmed
+independently on two separate Mallard installs (a native build and a
+Flatpak build, both genuinely on the same Mallard version, both with
+GMCP/`Char.GPS` demonstrably still negotiating fine) that started showing
+v1 output at the same time with no client-side change on either. This is a
+NukeFire-side change, not a Mallard or plugin bug — nothing here needs a
+bug report to the Mallard maintainer.
+
+`src/bigmap_parser.lua`, `src/main.lua`, and `ui/bigmap_render.js` were
+switched back to parse/render v1 as of this addendum. The v2-specific
+word-wrap fixes made on 2026-07-19 (header-line wrap, fields-line wrap) were
+scrapped along with the v2 parser itself, per-request, since they don't
+apply to v1's shape and weren't confirmed to matter in practice before
+NukeFire reverted. The out-of-order-meta-line safety nets (rejecting a
+letter-containing line while `capturing_grid`, refusing to close a block on
+a zero-row blank) were kept — cheap, general, and not v2-specific.
+
+**v1 block shape** (current — see "Block shape (confirmed from session
+logs)" above for the original v1 capture, and real reconfirmation at
+`nukefire-2/2026-07-19.log` around 22:xx on both installs post-revert):
+same shape as originally documented, with one confirmed drift from the
+original capture — the legend line's one-way glyph group grew from `^v` to
+`^v<>` (west/east one-way indicators added alongside north/south) at some
+point. Current legend: `@ you  ■ room  * gps  X dest  - gps-line  ^v<>
+no-link-back  :/= closed  ! locked`.
+
+**If NukeFire switches back to v2**, the full v2 implementation (parser,
+trigger wiring, glyph set, and the header/legend/fields word-wrap +
+out-of-order-legend fixes) is preserved in git history — see commits
+`ebf0dce`..`7aec1b4` (`git log --oneline ebf0dce^..7aec1b4`) — and in the
+"Block shape (v2)"/"State machine changes"/"Known limitations (v2)"
+sections above, which were deliberately left in place rather than deleted.
+Re-implementing v2 support should start from that commit range rather than
+from scratch. Ideally the plugin would auto-detect which shape is active
+rather than needing another manual switch, but that's out of scope unless
+NukeFire actually starts flip-flopping between the two.

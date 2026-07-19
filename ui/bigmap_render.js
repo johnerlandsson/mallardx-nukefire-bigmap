@@ -3,35 +3,32 @@
 // and from node (tests/bigmap_render_test.js, via require()). Dual export
 // pattern matches ui/tab_index.js in the sibling nukefire-chat plugin.
 
-// Legend, per NukeFire's in-game "map"/"bigmap" help and the v2 legend
-// line format (in effect since 2026-07-18): "@ you  ■ room  ▣ route
-// ◆ target  → next  ═║ route-line  ↑↓←→ one-way  ┄┆ closed  × locked".
-// "═"/"║" cover both plain corridors and gps-path segments (same as v1's
-// "-"/"|"), so both map to a single "connector" role. "─"/"│" are the
-// plain-line counterparts used for ordinary corridors not on the active
-// GPS route (distinct from "═"/"║"'s double-line rendering, but visually
-// the same kind of connector), so they share the "connector" role too.
-// The four arrow glyphs (↑↓←→) cover both the "next step" indicator and
-// "one-way" warnings — the same characters serve both meanings in the
-// grid, and distinguishing them would require reasoning about grid
-// position relative to the player marker, which is out of scope here —
-// both map to a single "warn" role.
+// Legend, per NukeFire's in-game "map"/"bigmap" help and the v1 legend line
+// format: "@ you  ■ room  * gps  X dest  - gps-line  ^v<> no-link-back
+// :/= closed  ! locked". "-"/"|" cover both plain corridors and gps-path
+// segments (the game reuses the same connector glyphs for both), so both
+// map to a single "connector" role. The four one-way glyphs (^v<>) all map
+// to a single "warn" role — distinguishing direction would require
+// reasoning about grid position relative to the player marker, out of
+// scope here. NukeFire ran a v2 format with different (Unicode) glyphs from
+// 2026-07-18 briefly, then reverted server-side to v1 on 2026-07-19 — see
+// the design doc's "Addendum: reverted to v1" section for the v2 glyph set,
+// kept there in case NukeFire switches back.
 const GLYPH_ROLE_MAP = {
   "@": "you",
   "■": "room", // ■
-  "▣": "route",
-  "◆": "target",
-  "═": "connector",
-  "║": "connector",
-  "─": "connector",
-  "│": "connector",
-  "↑": "warn",
-  "↓": "warn",
-  "←": "warn",
-  "→": "warn",
-  "┄": "door",
-  "┆": "door",
-  "×": "locked",
+  "*": "route",
+  "X": "target",
+  "-": "connector",
+  "|": "connector",
+  "^": "warn",
+  "v": "warn",
+  "<": "warn",
+  ">": "warn",
+  ":": "door",
+  "/": "door",
+  "=": "door",
+  "!": "locked",
 };
 
 function glyphRole(ch) {
@@ -73,13 +70,12 @@ function formatGps(gps) {
 const GLYPH_LEGEND = [
   { glyph: "@", role: "you", label: "you" },
   { glyph: "■", role: "room", label: "room" },
-  { glyph: "▣", role: "route", label: "route" },
-  { glyph: "◆", role: "target", label: "target" },
-  { glyph: "→", role: "warn", label: "next" },
-  { glyph: "═║", role: "connector", label: "route-line" },
-  { glyph: "↑↓←→", role: "warn", label: "one-way" },
-  { glyph: "┄┆", role: "door", label: "closed" },
-  { glyph: "×", role: "locked", label: "locked" },
+  { glyph: "*", role: "route", label: "gps route" },
+  { glyph: "X", role: "target", label: "destination" },
+  { glyph: "-|", role: "connector", label: "corridor" },
+  { glyph: "^v<>", role: "warn", label: "one-way" },
+  { glyph: ":/=", role: "door", label: "closed door" },
+  { glyph: "!", role: "locked", label: "locked" },
 ];
 
 const ZOOM_MIN = 9;

@@ -24,34 +24,33 @@ function check(label, got, want) {
   }
 }
 
-// ── glyphRole (v2 glyph set) ──────────────────────────────────────────────
+// ── glyphRole (v1 glyph set) ──────────────────────────────────────────────
 check("player glyph",        glyphRole("@"), "you");
 check("room glyph",          glyphRole("■"), "room"); // ■
-check("route glyph",         glyphRole("▣"), "route");
-check("target glyph",        glyphRole("◆"), "target");
-check("horizontal connector", glyphRole("═"), "connector");
-check("vertical connector",  glyphRole("║"), "connector");
-check("plain horizontal connector", glyphRole("─"), "connector");
-check("plain vertical connector", glyphRole("│"), "connector");
-check("next/one-way up",     glyphRole("↑"), "warn");
-check("next/one-way down",   glyphRole("↓"), "warn");
-check("next/one-way left",   glyphRole("←"), "warn");
-check("next/one-way right",  glyphRole("→"), "warn");
-check("door dash-horizontal", glyphRole("┄"), "door");
-check("door dash-vertical",  glyphRole("┆"), "door");
-check("locked",              glyphRole("×"), "locked");
+check("gps route glyph",     glyphRole("*"), "route");
+check("destination glyph",   glyphRole("X"), "target");
+check("horizontal connector", glyphRole("-"), "connector");
+check("vertical connector",  glyphRole("|"), "connector");
+check("one-way up",          glyphRole("^"), "warn");
+check("one-way down",        glyphRole("v"), "warn");
+check("one-way left",        glyphRole("<"), "warn");
+check("one-way right",       glyphRole(">"), "warn");
+check("door colon",          glyphRole(":"), "door");
+check("door slash",          glyphRole("/"), "door");
+check("door equals",         glyphRole("="), "door");
+check("locked",              glyphRole("!"), "locked");
 check("space",                glyphRole(" "), "plain");
 check("unknown glyph falls back to plain", glyphRole("?"), "plain");
 
 // ── segmentRow: groups consecutive same-role characters ────────────────
 check(
   "simple corridor row",
-  segmentRow("  ■ ═ ■  "),
+  segmentRow("  ■ - ■  "),
   [
     { role: "plain", text: "  " },
     { role: "room", text: "■" },
     { role: "plain", text: " " },
-    { role: "connector", text: "═" },
+    { role: "connector", text: "-" },
     { role: "plain", text: " " },
     { role: "room", text: "■" },
     { role: "plain", text: "  " },
@@ -60,8 +59,8 @@ check(
 check("empty row segments to nothing", segmentRow(""), []);
 check(
   "adjacent same-role glyphs merge into one segment",
-  segmentRow("┄┄"),
-  [{ role: "door", text: "┄┄" }],
+  segmentRow("::"),
+  [{ role: "door", text: "::" }],
 );
 
 // ── formatGps ─────────────────────────────────────────────────────────────

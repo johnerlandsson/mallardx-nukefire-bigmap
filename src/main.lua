@@ -1,9 +1,12 @@
 -- NukeFire Bigmap — captures NukeFire's plain-text Bigmap block (grid,
--- zone/room/vertical/memory fields, area name) and renders it in a
--- dedicated panel. GPS/route status comes from the Char.GPS GMCP packet
--- instead of parsing display text — see
--- docs/superpowers/specs/2026-07-18-nukefire-bigmap-design.md's "Addendum:
--- Char.GPS via GMCP" section for why.
+-- zone/room/vertical/memory fields) and renders it in a dedicated panel.
+-- Targets NukeFire's v1 Bigmap block shape (the plugin briefly ran a v2
+-- parser from 2026-07-18, but NukeFire reverted server-side to v1 on
+-- 2026-07-19 — see the design doc's "Addendum: reverted to v1" section).
+-- GPS/route status comes from the Char.GPS GMCP packet instead of parsing
+-- display text — see docs/superpowers/specs/2026-07-18-nukefire-bigmap-design.md's
+-- "Addendum: Char.GPS via GMCP" section for why (unaffected by the v1/v2
+-- flip, since it never depended on the display-text shape).
 
 local bigmap_parser = require('bigmap_parser')
 
@@ -17,50 +20,26 @@ local function maybe_gag(m)
   if settings.get('gag_raw_output') then m:gag() end
 end
 
--- Header: "[ BIGMAP ] Tek Angeles" — just the area name. NukeFire sometimes
--- word-wraps this mid-line in crowded rooms, leaving a bare "[ BIGMAP ]"
--- with the area name on its own continuation line (confirmed:
--- nukefire-2/2026-07-19.log lines 132119-132120) — the optional capture
--- group is nil in that case, and bigmap_header_wrap below picks up the
--- continuation instead of the render silently getting dropped.
-mud.trigger([[^\[ BIGMAP \](?: (.+))?$]], function(m)
-  parser:on_header(m[1])
+-- Header: "[ BIGMAP ]  Zone: 30  Room: 3010  Vert: --  Memory: OFF  Legend: ON"
+mud.trigger([[^\[ BIGMAP \]  Zone: (\d+)  Room: (\d+)  Vert: (\S*)  Memory: (ON|OFF)  Legend: (ON|OFF)$]], function(m)
+  parser:on_header(m[1], m[2], m[3], m[4], m[5])
   maybe_gag(m)
 end, { name = "bigmap_header" })
 
--- Continuation of a word-wrapped header — only consumed while parser state
--- is "header_wrap" (i.e. the header line above had no area name on it), so
--- this is a no-op the rest of the time despite matching every line.
-mud.trigger([[^.+$]], function(m)
-  if parser:on_header_continuation(m.text) then maybe_gag(m) end
-end, { name = "bigmap_header_wrap" })
-
--- Fields: "Zone: 30  Room: 3010  Vertical: —  Memory: OFF"
-mud.trigger([[^Zone: (\d+)  Room: (\d+)  Vertical: (\S*)  Memory: (ON|OFF)$]], function(m)
-  if parser:on_fields(m[1], m[2], m[3], m[4]) then maybe_gag(m) end
-end, { name = "bigmap_fields" })
-
--- GPS line: content is ignored — Char.GPS GMCP is the data source instead
+-- Route line: content is ignored — Char.GPS GMCP is the data source instead
 -- (see the module doc comment and gmcp.on('Char.GPS', ...) below); this
 -- trigger exists only so the line still gets consumed/gagged. A broad
 -- prefix match (rather than parsing the full shape) also means a
--- word-wrapped "GPS: " (confirmed possible in live data) still matches
--- and doesn't stall the state machine — no separate wrap-recovery trigger
--- needed anymore.
-mud.trigger([[^GPS: ]], function(m)
-  if parser:on_meta_line() then maybe_gag(m) end
-end, { name = "bigmap_gps" })
+-- word-wrapped "Route: " would still match and not stall the state machine.
+mud.trigger([[^Route: ]], function(m)
+  if parser:on_route_line() then maybe_gag(m) end
+end, { name = "bigmap_route" })
 
--- Next line: only present when GPS is active; content ignored for the
--- same reason as the GPS line above.
-mud.trigger([[^Next: ]], function(m)
-  if parser:on_meta_line() then maybe_gag(m) end
-end, { name = "bigmap_next" })
-
--- Legend line: stable "@ you  " prefix, present or absent. Content isn't
--- parsed — the panel draws its own legend key.
+-- Legend line: only appears when the header said Legend: ON. Stable
+-- "@ you  " prefix. Content isn't parsed — the panel draws its own legend
+-- key.
 mud.trigger([[^@ you  ]], function(m)
-  if parser:on_meta_line() then maybe_gag(m) end
+  if parser:on_legend_line() then maybe_gag(m) end
 end, { name = "bigmap_legend" })
 
 -- Blank line: arms grid capture, then later closes it and yields the block.
