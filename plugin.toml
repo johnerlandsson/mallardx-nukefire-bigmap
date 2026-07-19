@@ -12,6 +12,9 @@ license = "MIT"
 [worlds]
 match = ["tdome.nukefire.org:*"]
 
+[permissions]
+gmcp_access = ["Char.GPS"]
+
 [panels.bigmap]
 title              = "Bigmap"
 entry              = "ui/bigmap.html"

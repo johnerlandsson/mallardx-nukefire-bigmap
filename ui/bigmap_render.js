@@ -55,18 +55,16 @@ function segmentRow(rowText) {
   return segments;
 }
 
-// `gps` is undefined/null (inactive), {kind, target, next_glyph, next_word,
-// distance} (recognized "GPS: destination  Target: X" + "Next: <glyph>
-// <word>  Distance: N steps" shape — kind may also be "anchor"/"rally" per
-// NukeFire's gps help text), or {raw, next_glyph, next_word, distance} (an
-// unrecognized "GPS: ..." shape, shown verbatim, with the Next line's data
-// still resolved since a Next line is expected any time GPS isn't
-// "inactive").
+// `gps` is the raw Char.GPS GMCP payload — undefined/null before the first
+// packet arrives, or {active, destination, next, steps, type, ...} once it
+// does (`active: false` for no route). Sourced from GMCP rather than
+// parsed from the GPS:/Next: display-text lines (see the design spec's
+// "Addendum: Char.GPS via GMCP") — structured JSON can't word-wrap the way
+// display text can, which is what motivated the move.
 function formatGps(gps) {
-  if (gps == null) return "No active route";
-  if (gps.raw !== undefined) return gps.raw;
-  const steps = gps.distance === 1 ? "step" : "steps";
-  return gps.kind + " → " + gps.target + ", next: " + gps.next_word + " (" + gps.distance + " " + steps + ")";
+  if (!gps || !gps.active) return "No active route";
+  const steps = gps.steps === 1 ? "step" : "steps";
+  return gps.type + " → " + gps.destination + ", next: " + gps.next + " (" + gps.steps + " " + steps + ")";
 }
 
 // Legend key strip content — always shown in the panel regardless of

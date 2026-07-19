@@ -1,23 +1,27 @@
--- Pure-Lua state machine that classifies NukeFire Bigmap block lines (v2
--- format, in effect since 2026-07-18) and accumulates a variable-length
--- grid into a completed block. No mud.*/storage.*/settings.* calls —
--- src/main.lua owns the mud.trigger wiring and calls these methods from
--- seven trigger callbacks (header/fields/gps/next/legend/blank/row), each
+-- Pure-Lua state machine that classifies NukeFire Bigmap block lines and
+-- accumulates a variable-length grid into a completed block. No mud.*/
+-- storage.*/settings.*/gmcp.* calls — src/main.lua owns the mud.trigger/
+-- gmcp.on wiring and calls these methods from trigger callbacks, each
 -- already having done its own regex matching.
 --
--- Every method returns `consumed` (boolean): whether this line is actually
--- part of an in-progress or completed Bigmap block. main.lua must only gag
--- a line when `consumed` is true — the row (`^.+$`) and blank (`^$`)
--- triggers match constantly against ordinary game output, so gagging
--- unconditionally on "the pattern matched" would eat all main-output text
--- and paragraph spacing.
+-- GPS/route status is NOT tracked here: it comes from the Char.GPS GMCP
+-- packet instead (structured JSON, immune to the display-text word-wrap
+-- that plain-text GPS/Next line parsing was vulnerable to — see the
+-- design spec's "Addendum: Char.GPS via GMCP" section). The GPS: and
+-- Next: lines are still consumed here (so main.lua can gag them), but
+-- their content is ignored.
 --
--- States: idle -> fields -> gps -> next? -> legend_or_blank ->
--- capturing_grid -> idle. v2's header carries no per-block Legend flag
--- (unlike v1), so legend-line presence is detected positionally:
--- legend_or_blank covers both "about to see the legend line" and "about to
--- see the grid-opening blank" — on_legend_line() (if it fires) leaves state
--- unchanged, since the next required line is the same blank either way.
+-- Every method returns `consumed` (boolean): whether this line is
+-- actually part of an in-progress or completed Bigmap block. main.lua
+-- must only gag a line when `consumed` is true — the row (`^.+$`) and
+-- blank (`^$`) triggers match constantly against ordinary game output.
+--
+-- States: idle -> fields -> meta -> capturing_grid -> idle. "meta" covers
+-- zero or more of the GPS line, Next line, and legend line, in whatever
+-- combination NukeFire happens to send (each is independently optional
+-- from this state machine's point of view, since none of their content is
+-- parsed anymore) — all three are generic "consume and stay" lines that
+-- leave state at "meta", converging on the same grid-opening blank.
 
 local M = {}
 M.__index = M
@@ -35,7 +39,6 @@ function M:on_header(area_name)
   self.room      = nil
   self.vertical  = nil
   self.memory    = nil
-  self.gps       = nil
   self.rows      = {}
   return true
 end
@@ -46,76 +49,30 @@ function M:on_fields(zone, room, vertical, memory)
   self.room     = tostring(room)
   self.vertical = vertical
   self.memory   = memory
-  self.state    = "gps"
+  self.state    = "meta"
   return true
 end
 
-function M:on_gps_inactive()
-  if self.state ~= "gps" then return false end
-  self.gps   = nil
-  self.state = "legend_or_blank"
+-- Consumes a GPS line, a Next line, or a legend line — main.lua wires all
+-- three trigger patterns to this same method, since none of them need to
+-- leave any data behind anymore.
+function M:on_meta_line()
+  if self.state ~= "meta" then return false end
   return true
 end
 
-function M:on_gps_destination(kind, target)
-  if self.state ~= "gps" then return false end
-  self.gps   = { kind = kind, target = target }
-  self.state = "next"
-  return true
-end
-
-function M:on_gps_raw(text)
-  if self.state ~= "gps" then return false end
-  self.gps   = { raw = text }
-  self.state = "next"
-  return true
-end
-
--- v2's server sometimes wraps a long GPS line across two terminal rows
--- (confirmed in live data: "GPS: " truncated with nothing following, the
--- continuation arriving as a separate, unprefixed line). The continuation
--- can't be reliably reconstructed, so this drops the destination/target
--- text but still advances to await the Next line — recovering the rest
--- of the block (including the grid) instead of leaving state stuck at
--- "gps" until the next header, which would otherwise leak the whole
--- remaining block (Next line, legend, every grid row, closing blank)
--- ungagged with nothing ever posted to the panel.
-function M:on_gps_wrapped()
-  if self.state ~= "gps" then return false end
-  self.gps   = { raw = "(wrapped; target unavailable)" }
-  self.state = "next"
-  return true
-end
-
-function M:on_next(dir_glyph, dir_word, distance)
-  if self.state ~= "next" then return false end
-  self.gps.next_glyph = dir_glyph
-  self.gps.next_word  = dir_word
-  self.gps.distance   = tonumber(distance)
-  self.state = "legend_or_blank"
-  return true
-end
-
-function M:on_legend_line()
-  if self.state ~= "legend_or_blank" then return false end
-  return true
-end
-
--- Blank lines do double duty: from "legend_or_blank" (whether or not a
--- legend line was just consumed — both leave state here) it arms grid
--- capture; from "capturing_grid" it closes the block and returns it. Any
--- other blank line in ordinary output (state "idle", "fields", "gps", or
--- "next") is not consumed.
+-- Blank lines do double duty: from "meta" it arms grid capture; from
+-- "capturing_grid" it closes the block and returns it. Any other blank
+-- line in ordinary output (state "idle" or "fields") is not consumed.
 function M:on_blank()
-  if self.state == "legend_or_blank" then
+  if self.state == "meta" then
     self.state = "capturing_grid"
     self.rows  = {}
     return true, nil
   elseif self.state == "capturing_grid" then
     local block = {
       zone = self.zone, room = self.room, vertical = self.vertical,
-      memory = self.memory, area_name = self.area_name,
-      gps = self.gps, rows = self.rows,
+      memory = self.memory, area_name = self.area_name, rows = self.rows,
     }
     self.state = "idle"
     return true, block

@@ -373,24 +373,87 @@ shorthand — an intentional rename, not an oversight.
   same as any unrecognized line — verify this in Task 6's live check).
   Revisit if this turns out to happen routinely rather than in edge-width
   cases.
-- **GPS-line word-wrap is handled, with data loss.** Confirmed in live data
-  (`.../2026-07-18.log` lines 109318-109319: `GPS: ` truncated, continuation
-  `destination  Target: Igor's Weapons, Tek` arriving as a separate,
-  unprefixed line) that a long GPS line can wrap. Unlike the legend-line
-  wrap above, a GPS-line wrap landing before the state machine reaches
-  `legend_or_blank` would otherwise leak the ENTIRE remaining block
-  (continuation line, Next line, legend, every grid row, closing blank)
-  ungagged with the grid never posted to the panel — the same "map not
-  drawn, raw text not gagged" symptom that motivated this whole v2 rewrite.
-  A dedicated `^GPS: $` trigger (`bigmap_gps_wrapped` in `main.lua`,
-  `on_gps_wrapped` in the parser) recovers the state machine when this
-  exact truncation is seen, at the cost of losing the destination/target
-  text (shown as a placeholder) — the grid still renders correctly.
-  Wrapping of other pre-grid lines (header, fields, Next) is unconfirmed in
-  captured data and not specifically handled; revisit if a real capture
-  surfaces one.
+- **GPS-line word-wrap: superseded, see the Char.GPS addendum below.**
+  Originally handled with a dedicated `^GPS: $` recovery trigger (confirmed
+  necessary from a real wrapped line in `.../2026-07-18.log` lines
+  109318-109319). That trigger has since been removed — the *next* addendum
+  ("Char.GPS via GMCP") moved GPS/route status off text parsing entirely,
+  and the broad `^GPS: ` prefix trigger that replaced the old
+  content-parsing one matches a wrapped `GPS: ` (and every other shape) by
+  construction, with no special case needed. Wrapping of other pre-grid
+  lines (header, fields) remains unconfirmed in captured data and
+  unhandled; revisit if a real capture surfaces one.
 - Whether `map legend off` still suppresses the legend line in v2 is
   unconfirmed; the positional-detection design should handle it either way,
   but this hasn't been exercised against a real "legend off" v2 capture.
+
+## Addendum: Char.GPS via GMCP
+
+While reviewing NukeFire's GMCP help text (a second reference document, not
+part of the original GMCP survey — see "Why not GMCP" above, which only
+checked *observed* packages in a live session, not documented ones), two
+packets stood out: `Room.Info` and `Char.GPS`.
+
+**`Room.Info` was investigated and rejected.** Its `num` field matches the
+Bigmap fields line's `Room:` value exactly (cross-checked: room 3001 in
+both). Its `zone` field does **not** match `Zone:` (`zone: 29` from GMCP
+vs. `Zone: 30` in the same room's Bigmap text) — different internal
+numbering schemes, not interchangeable. Since there's no reliable
+correspondence for `Zone:`, and `Room:` is already reliably sourced from
+the fields line's own text, `Room.Info` isn't used. `Zone:`/`Room:`/
+`Vertical:`/`Memory:`/`area_name` all still come from parsing the header
+and fields lines, unchanged.
+
+**`Char.GPS` replaces GPS/route text parsing entirely.** Per the help
+text, it's "produced by the GPS system... separate from Room.Info,"
+sent on login/room-change/on-request, as structured JSON — confirmed live
+(`nukefire-2/*.mallardlog`):
+
+```
+{ active: false, destination: "", next: "", route: "", steps: 0, type: "none" }
+{ active: true, destination: "Casablanca", next: "east", steps: 17,
+  type: "destination", room: 13265, route: "10enen3eu", route_raw: "eeeeeeeeeeneneeeu" }
+```
+
+This is the same data the `GPS:`/`Next:` display-text lines carry
+(`active`≈GPS-on/off, `destination`≈Target, `next`≈Next's direction word,
+`steps`≈Distance, `type`≈"destination"/"anchor"/"rally"/"none"), but as a
+structured packet on a separate out-of-band channel — **immune to the
+display-text word-wrap** that motivated the `on_gps_wrapped` recovery
+trigger above. Rather than patch around wrapping indefinitely, GPS/route
+status is now sourced from `Char.GPS` instead of parsed text.
+
+Consequences:
+
+- `bigmap_parser.lua` no longer tracks GPS/route data at all. The `gps`,
+  `next`, and `legend` line triggers become **generic "consume and stay"**
+  lines (`on_meta_line()`, one shared method for all three) — their content
+  is never inspected, only gagged. This collapses the old
+  `gps`/`next`/`legend_or_blank` states into one `meta` state, and removes
+  `on_gps_destination`/`on_gps_raw`/`on_gps_wrapped`/`on_next` entirely.
+  Completed block shape shrinks to `{ zone, room, vertical, memory,
+  area_name, rows }` — no `gps` field.
+- The `^GPS: ` and `^Next: ` triggers become broad prefix matches (instead
+  of parsing the full line shape), which — as a side effect of no longer
+  needing to extract anything — also makes the wrap case a non-issue: a
+  truncated `GPS: ` still matches `^GPS: ` and gets consumed/gagged; only
+  the orphaned continuation text (e.g. `destination  Target: ...`) leaks
+  as a single ungagged line, same minor cosmetic gap as the legend-wrap
+  case, no longer a whole-block loss.
+- `main.lua` subscribes `gmcp.on('Char.GPS', function(_, data) ... end)`
+  and posts it to the panel as its own `gps_data` message, independent of
+  `map_block` — so the status bar's GPS field can refresh on **any** room
+  change (GMCP fires then regardless of whether Bigmap re-renders), not
+  only when a Bigmap block happens to complete. Requires
+  `[permissions] gmcp_access = ["Char.GPS"]` in `plugin.toml` (the only
+  permission this plugin needs).
+- `ui/bigmap.js` tracks `lastBlock`/`lastGps` as two independently-updated
+  values and re-renders the status bar from both on either message.
+  `formatGps()` in `ui/bigmap_render.js` now formats the raw Char.GPS
+  shape directly (`gps.active`/`gps.destination`/`gps.next`/`gps.steps`/
+  `gps.type`) instead of the old parsed `{kind,target,next_glyph,
+  next_word,distance}`/`{raw}` shape.
 - `GPS: anchor`/`GPS: rally` (mirroring v1's `Route: anchor`/`Route: rally`)
-  are unconfirmed in v2 captures, same caveat as v1's addendum note.
+  were a captured-data caveat for the old text-parsing approach; moot now
+  — `Char.GPS`'s `type` field is used verbatim whatever it says, no
+  pattern to match against.

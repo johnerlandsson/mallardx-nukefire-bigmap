@@ -65,22 +65,24 @@ check(
 );
 
 // ── formatGps ─────────────────────────────────────────────────────────────
+// `gps` is now the raw Char.GPS GMCP payload (see docs/superpowers/specs/
+// 2026-07-18-nukefire-bigmap-design.md's "Addendum: Char.GPS via GMCP").
 check("no gps (undefined)", formatGps(undefined), "No active route");
 check("no gps (null)", formatGps(null), "No active route");
 check(
-  "destination gps with resolved next",
-  formatGps({ kind: "destination", target: "Igor's Weapons, Tek", next_glyph: "↓", next_word: "south", distance: 4 }),
-  "destination → Igor's Weapons, Tek, next: south (4 steps)",
+  "gps inactive (real Char.GPS shape)",
+  formatGps({ active: false, destination: "", next: "", route: "", steps: 0, type: "none" }),
+  "No active route",
 );
 check(
-  "destination gps, singular step",
-  formatGps({ kind: "destination", target: "Casablanca", next_glyph: "↓", next_word: "south", distance: 1 }),
-  "destination → Casablanca, next: south (1 step)",
+  "gps active, plural steps (real Char.GPS shape)",
+  formatGps({ active: true, destination: "Casablanca", next: "east", steps: 17, type: "destination", room: 13265 }),
+  "destination → Casablanca, next: east (17 steps)",
 );
 check(
-  "raw fallback gps",
-  formatGps({ raw: "some new future shape", next_glyph: "↓", next_word: "south", distance: 2 }),
-  "some new future shape",
+  "gps active, singular step",
+  formatGps({ active: true, destination: "Casablanca", next: "east", steps: 1, type: "destination", room: 13265 }),
+  "destination → Casablanca, next: east (1 step)",
 );
 
 // ── dedentRows: trim the shared empty margin to the map's real footprint ──

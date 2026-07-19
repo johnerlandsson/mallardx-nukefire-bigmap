@@ -37,15 +37,24 @@
     return wrap;
   }
 
-  function renderStatus(block) {
+  // Block (Zone/Room/Vertical/Memory/Area) and GPS status arrive as two
+  // independent messages — map_block only on a Bigmap render, gps_data on
+  // every Char.GPS GMCP update (which can fire on any room change, more
+  // often than Bigmap renders) — so the status bar re-renders from both
+  // cached values whenever either one updates.
+  let lastBlock = null;
+  let lastGps = null;
+
+  function renderStatus() {
     const el = $("status");
     el.innerHTML = "";
-    el.appendChild(statusField("Area", block.area_name));
-    el.appendChild(statusField("Zone", block.zone));
-    el.appendChild(statusField("Room", block.room));
-    el.appendChild(statusField("Vertical", block.vertical));
-    el.appendChild(statusField("Memory", block.memory));
-    el.appendChild(statusField("GPS", formatGps(block.gps)));
+    if (!lastBlock) return;
+    el.appendChild(statusField("Area", lastBlock.area_name));
+    el.appendChild(statusField("Zone", lastBlock.zone));
+    el.appendChild(statusField("Room", lastBlock.room));
+    el.appendChild(statusField("Vertical", lastBlock.vertical));
+    el.appendChild(statusField("Memory", lastBlock.memory));
+    el.appendChild(statusField("GPS", formatGps(lastGps)));
   }
 
   function renderGrid(rows) {
@@ -86,8 +95,14 @@
   // ── Lua -> iframe ────────────────────────────────────────────────────
 
   panel.on("map_block", (data) => {
-    renderStatus(data);
+    lastBlock = data;
+    renderStatus();
     renderGrid(data.rows || []);
+  });
+
+  panel.on("gps_data", (data) => {
+    lastGps = data;
+    renderStatus();
   });
 
   applyZoom(ZOOM_DEFAULT);
