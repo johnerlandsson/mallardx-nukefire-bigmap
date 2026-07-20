@@ -145,6 +145,61 @@ check_deep("real grid rows still captured after the guarded lines", guarded_bloc
   },
 })
 
+-- ── A grid row itself can word-wrap mid-line ────────────────────────────────
+-- Confirmed in a real capture (nukefire-2/2026-07-20.log lines 14443-14444):
+-- a row wide enough to hit the terminal's wrap column split into
+-- "              ■ = ■ " and "- ■ - @ - ■ - ■                                 "
+-- on the next line. The wrapped-to fragment starts with (almost) no leading
+-- whitespace, unlike every genuine row NukeFire sends (its grid is drawn on
+-- a wide, padded virtual canvas -- see ui/bigmap_render.js's dedentRows
+-- comment), which is what let the corrupted fragment throw off dedentRows's
+-- shared-margin calculation and shove the whole map (including "@") far to
+-- the left. Concatenating the fragment onto the previous row reconstructs
+-- the original line exactly, same principle as the header/fields wrap fixes.
+
+local row_wrap = bigmap_parser.new()
+row_wrap:on_header(30, 3010, "--", "OFF", "OFF")
+row_wrap:on_route_line()
+row_wrap:on_blank() -- arms capture
+row_wrap:on_row("                     ■                                         ")
+row_wrap:on_row("                     |                                         ")
+row_wrap:on_row("                 ■ - ■ - ■ - ■                                 ")
+row_wrap:on_row("                     |                                         ")
+row_wrap:on_row("                 ■ - ■ - ■                                     ")
+row_wrap:on_row("                     |                                         ")
+row_wrap:on_row("              ■ = ■ ")
+check("a row with no leading whitespace is merged into the previous row, not appended as a new one",
+  row_wrap:on_row("- ■ - @ - ■ - ■                                 "),
+  true)
+local _, row_wrap_block = row_wrap:on_blank()
+check_deep("wrapped row is reassembled in place, row count unchanged", row_wrap_block, {
+  zone = "30", room = "3010", vertical = "--", memory = "OFF",
+  rows = {
+    "                     ■                                         ",
+    "                     |                                         ",
+    "                 ■ - ■ - ■ - ■                                 ",
+    "                     |                                         ",
+    "                 ■ - ■ - ■                                     ",
+    "                     |                                         ",
+    "              ■ = ■ - ■ - @ - ■ - ■                                 ",
+  },
+})
+
+-- The very first row of a grid has no previous row to merge into, even if
+-- it happens to start flush left (a legitimately tiny/edge-of-canvas map) --
+-- must not error or get dropped.
+local first_row_flush_left = bigmap_parser.new()
+first_row_flush_left:on_header(1, 1, "--", "OFF", "OFF")
+first_row_flush_left:on_route_line()
+first_row_flush_left:on_blank()
+check("a flush-left first row is still inserted normally",
+  first_row_flush_left:on_row("@"), true)
+local _, first_row_block = first_row_flush_left:on_blank()
+check_deep("flush-left first row is not lost", first_row_block, {
+  zone = "1", room = "1", vertical = "--", memory = "OFF",
+  rows = { "@" },
+})
+
 if failures > 0 then
   io.write(failures .. " failure(s)\n")
   os.exit(1)

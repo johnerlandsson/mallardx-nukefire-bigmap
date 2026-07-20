@@ -98,9 +98,23 @@ end
 -- not a real row, so it must not be appended. (Confirmed necessary for this
 -- exact hazard under the v2 parser; kept here as a cheap, general safety
 -- net.)
+--
+-- A row can also word-wrap mid-line when it's wider than the terminal
+-- (confirmed in a real capture: nukefire-2/2026-07-20.log lines 14443-
+-- 14444) -- NukeFire draws every row on a wide, padded virtual canvas (see
+-- ui/bigmap_render.js's dedentRows comment), so a genuine row always starts
+-- with either significant leading whitespace or nothing at all. A "row"
+-- with no leading whitespace is therefore the wrapped-to tail of the
+-- previous row, not a new one -- concatenating it back on reconstructs the
+-- original line exactly, the same reassembly principle as the header/fields
+-- wrap fixes.
 function M:on_row(text)
   if self.state ~= "capturing_grid" then return false end
   if text:match("%a") then return false end
+  if #self.rows > 0 and text:sub(1, 1) ~= " " then
+    self.rows[#self.rows] = self.rows[#self.rows] .. text
+    return true
+  end
   table.insert(self.rows, text)
   return true
 end

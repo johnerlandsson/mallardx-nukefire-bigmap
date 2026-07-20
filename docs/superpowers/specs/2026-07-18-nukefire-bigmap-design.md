@@ -507,6 +507,25 @@ original capture — the legend line's one-way glyph group grew from `^v` to
 point. Current legend: `@ you  ■ room  * gps  X dest  - gps-line  ^v<>
 no-link-back  :/= closed  ! locked`.
 
+**Known limitation (v1), confirmed and fixed on 2026-07-20: grid-row
+word-wrap.** A grid row can itself be wider than the terminal and wrap
+mid-line — confirmed in a real capture (`nukefire-2/2026-07-20.log` lines
+14443-14444, `Technology Square`, Zone 30 Room 3010): a row split into
+`              ■ = ■ ` and `- ■ - @ - ■ - ■...` on the next line. Every
+genuine row NukeFire sends is canvas-padded with either substantial leading
+whitespace or none (never a lone connector glyph flush against column 0),
+so `on_row` now treats a row with no leading whitespace as the wrapped tail
+of the previous row and concatenates it back on, rather than appending it
+as a new row — same reassembly principle as the header/fields wrap fixes.
+Before this fix, the two fragments became two separate rows, and the
+flush-left fragment (which happened to contain the `@` player marker in the
+observed capture) threw off `dedentRows()`'s shared-margin calculation,
+shoving the whole rendered map — including the player's own position — far
+to the left. This is also mitigated by widening the Mallard output pane/
+window (NAWS reports a wider terminal, so NukeFire has less reason to wrap
+these rows in the first place), but the parser-level fix means it's no
+longer load-bearing.
+
 **If NukeFire switches back to v2**, the full v2 implementation (parser,
 trigger wiring, glyph set, and the header/legend/fields word-wrap +
 out-of-order-legend fixes) is preserved in git history — see commits
